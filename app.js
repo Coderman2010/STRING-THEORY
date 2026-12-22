@@ -146,11 +146,14 @@ const seen=(el,f)=>new IntersectionObserver(es=>f(es[0].isIntersecting)).observe
 function mkRenderer(T,cv){try{const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:1.75));r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.95;return r}catch(e){cv.style.display='none';return null}}
 
 let sctx;const bufs={};
-function noteBuf(f){sctx=sctx||new(window.AudioContext||window.webkitAudioContext)();let b=bufs[f];
+function noteBuf(f){sctx=sctx||new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});let b=bufs[f];
  if(!b){const sr=sctx.sampleRate,N=Math.round(sr/f),len=Math.floor(sr*2.2),d=new Float32Array(len);for(let i=0;i<N;i++)d[i]=Math.random()*2-1;for(let i=N;i<len;i++)d[i]=.498*(d[i-N]+(d[i-N-1]||0));b=sctx.createBuffer(1,len,sr);b.copyToChannel(d,0);bufs[f]=b}return b}
 function pluck(f){try{const b=noteBuf(f);if(sctx.state==='suspended')sctx.resume();
  const o=sctx.createBufferSource(),g=sctx.createGain();o.buffer=b;g.gain.value=.55;o.connect(g);g.connect(sctx.destination);o.start()}catch(e){}}
 const NOTES=[['C',261.63],['D',293.66],['E',329.63],['F',349.23],['G',392],['A',440],['B',493.88],['C',523.25]];let ni=0;
+// build all notes behind the loading screen, so the first tap has nothing to compute
+try{NOTES.forEach(([,f])=>noteBuf(f))}catch(e){}
+function unlock(){try{if(sctx&&sctx.state!=='running')sctx.resume();const s=sctx.createBufferSource();s.buffer=sctx.createBuffer(1,1,sctx.sampleRate);s.connect(sctx.destination);s.start()}catch(e){}}
 function showNote(n){const e=$('#note');e.textContent=n;e.classList.remove('show');void e.offsetWidth;e.classList.add('show');const h=$('#hint');if(h)h.remove()}
 let gp=0;function tapNote(){const [n,f]=NOTES[ni++%8];pluck(f);gp=1;showNote(n);if(gl.wake)gl.wake()}
 function initGuitar(T){
@@ -188,7 +191,7 @@ function initGuitar(T){
  cv.addEventListener('pointerdown',e=>{if(hit(e))tapNote()});cv.addEventListener('pointermove',e=>{cv.style.cursor=hit(e)?'pointer':''});
  let mx=0,my=0,tz=0,drawn=false,hv=true;addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});seen($('.hero'),v=>{hv=v;if(v&&gl.wake)gl.wake()});
  const DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
- if(coarse){const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone';if(DO){if(typeof DO.requestPermission==='function'){const ask=()=>DO.requestPermission().then(r=>{document.removeEventListener('touchend',ask);if(r==='granted')addEventListener('deviceorientation',onO)}).catch(()=>{});document.addEventListener('touchend',ask)}else addEventListener('deviceorientation',onO)}}
+ if(coarse){const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone';if(DO){addEventListener('deviceorientation',onO)}}
  function size(){const w=cv.clientWidth,h=cv.clientHeight,wide=w/h>1.1;r.setSize(w,h,false);cam.aspect=w/h;const sh=innerHeight<700;cam.position.set(0,0,wide?7:(sh?15:12));G.position.set(wide?1.9:0,wide?0:(sh?1.6:1.1),0);cam.updateProjectionMatrix();drawn=false}
  addEventListener('resize',()=>{size();wake()});size();
  let on=0,lt=0,fs=16,slow=0,pr=r.getPixelRatio();function wake(){if(!on){on=1;requestAnimationFrame(loop)}}gl.wake=wake;document.addEventListener('visibilitychange',wake);
@@ -217,7 +220,10 @@ function initGallery(T){
   cam.position.x+=(mx*1.4-cam.position.x)*.05;cam.position.y+=(-my*1-cam.position.y)*.05;r.render(sc,cam);if(!RM)wake()}wake();
 }
 
-const T0=performance.now();function hideLoader(){const l=$('#loader');if(!l||l.dataset.h)return;l.dataset.h=1;setTimeout(()=>{l.classList.add('out');setTimeout(()=>l.remove(),700)},Math.max(0,1600-(performance.now()-T0)))}setTimeout(hideLoader,7000);
+const T0=performance.now();// phones only allow sound and motion after a tap, so ask for both on the loading screen
+function showEnter(l){l.style.animation='none';const b=document.createElement('button');b.id='enter';b.type='button';b.textContent='Tap to enter';l.querySelector('p').replaceWith(b);
+ b.addEventListener('click',()=>{const D=window.DeviceOrientationEvent;if(D&&D.requestPermission)D.requestPermission().catch(()=>{});unlock();l.classList.add('out');setTimeout(()=>l.remove(),700)});b.focus({preventScroll:true})}
+function hideLoader(){const l=$('#loader');if(!l||l.dataset.h)return;if(matchMedia('(pointer:coarse)').matches){l.dataset.h=1;showEnter(l);return}l.dataset.h=1;setTimeout(()=>{l.classList.add('out');setTimeout(()=>l.remove(),700)},Math.max(0,1600-(performance.now()-T0)))}setTimeout(hideLoader,7000);
 function lazyGallery(T){const el=$('#about');if(!('IntersectionObserver' in window)){initGallery(T);return}new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();initGallery(T)}},{rootMargin:'900px 0px'}).observe(el)}
 function loadThree(){const s=document.createElement('script');s.src='vendor/three-0.128.0.min.js';s.onload=()=>{try{initGuitar(THREE);lazyGallery(THREE)}finally{hideLoader()}};s.onerror=()=>{$('#gl').style.display='none';$('#gal').style.display='none';hideLoader()};document.head.appendChild(s)}
 setTimeout(loadThree); // start right away so the guitar is ready behind the loading screen

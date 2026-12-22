@@ -9,27 +9,40 @@ const enc = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCode
 const AUDIO = /\.(mp3|m4a|wav|ogg|flac|aac)$/i, IMG = ['jpg', 'jpeg', 'png', 'webp'];
 const files = existsSync('music') ? readdirSync('music').filter(f => !f.startsWith('.') && AUDIO.test(f)).sort((a, b) => a.localeCompare(b)) : [];
 const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
-// Sound clean-up: balance left/right and even out the volume on COPIES in /mastered.
+// Sound clean-up on COPIES in /mastered. Runs on every build, so new songs get it automatically.
 // The originals in /music are only read. If anything fails, the site plays the original.
-const TARGET = -16; // loudness in LUFS (Spotify uses -14; -16 squashes quiet recordings less)
+const SOUND = {
+  loudness: -18,  // target in LUFS
+  lowCut: 60,     // Hz. Removes rumble and stays below the low E string (82 Hz) and drop D (73 Hz)
+  denoise: 6,     // dB of hiss reduction. 0 = off
+  reverb: 0.045,  // room level. 0 = off
+};
 const FFMPEG = await import('ffmpeg-static').then(m => m.default).catch(() => 'ffmpeg');
 const ff = args => { const r = spawnSync(FFMPEG, ['-hide_banner', '-nostats', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0 ? r.stderr : null; };
+function measure(src, graph) {
+  const log = ff(['-i', src, '-filter_complex', `[0:a]${graph},ebur128=peak=true`, '-f', 'null', '-']);
+  const sum = (log || '').split('Summary:')[1] || '';
+  return [Number(sum.match(/I:\s+(\S+) LUFS/)?.[1]), Number(sum.match(/Peak:\s+(\S+) dBFS/)?.[1])];
+}
 function master(f) {
   if (process.env.SKIP_MASTER) return null; // used by the browser tests
-  const src = 'music/' + f, st = 'aformat=channel_layouts=stereo';
+  const src = 'music/' + f, st = 'aformat=channel_layouts=stereo:sample_rates=48000';
   const stats = ff(['-i', src, '-vn', '-af', st + ',astats=measure_perchannel=RMS_level:measure_overall=none', '-f', 'null', '-']);
   const [l, r] = [...(stats || '').matchAll(/RMS level dB: (\S+)/g)].map(m => m[1] === '-inf' ? -120 : Number(m[1]));
   if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(l, r) < -60) return null;
   let pan;
   if (Math.min(l, r) < -60) { const c = l > r ? 'c0' : 'c1'; pan = `pan=stereo|c0=${c}|c1=${c}`; } // one side silent
   else { const half = Math.max(-6, Math.min(6, (r - l) / 2)); pan = `pan=stereo|c0=${(10 ** (half / 20)).toFixed(4)}*c0|c1=${(10 ** (-half / 20)).toFixed(4)}*c1`; }
-  const chain = `${st},${pan}`;
-  const loud = ff(['-i', src, '-vn', '-af', chain + ',ebur128', '-f', 'null', '-']);
-  const i = Number((loud || '').split('Summary:')[1]?.match(/I:\s+(\S+) LUFS/)?.[1]);
+  let graph = [st, pan, SOUND.lowCut && `highpass=f=${SOUND.lowCut}`, SOUND.denoise && `afftdn=nr=${SOUND.denoise}:nf=-50:tn=1`].filter(Boolean).join(',');
+  // small room: two short bursts of fading noise (left and right) used as the room's echo
+  if (SOUND.reverb) graph += `[dry];anoisesrc=r=48000:d=0.7:seed=1:a=0.5,afade=t=out:d=0.7:curve=exp[rl];anoisesrc=r=48000:d=0.7:seed=2:a=0.5,afade=t=out:d=0.7:curve=exp[rr];[rl][rr]join=inputs=2:channel_layout=stereo,adelay=18|18,lowpass=f=6000[ir];[dry]asplit[d1][d2];[d2][ir]afir=dry=10:wet=10,volume=${SOUND.reverb}[wet];[d1][wet]amix=inputs=2:duration=first:normalize=0`;
+  const [i, peak] = measure(src, graph);
   if (!Number.isFinite(i) || i < -60) return null;
+  // never make the limiter shave more than 6 dB, so very peaky takes stay a bit quieter instead of squashed
+  const gain = Math.min(SOUND.loudness - i, -1.5 - (Number.isFinite(peak) ? peak : 0) + 6);
   mkdirSync('mastered', { recursive: true });
-  const out = `mastered/${f}.mp3`; // limiter stops the louder version from clipping
-  return ff(['-y', '-i', src, '-vn', '-af', `${chain},volume=${(TARGET - i).toFixed(2)}dB,alimiter=limit=0.84:level=false`, '-b:a', '192k', out]) === null ? null : out;
+  const out = `mastered/${f}.mp3`; // limit at 4x sample rate so peaks between samples are caught too
+  return ff(['-y', '-i', src, '-filter_complex', `[0:a]${graph},volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.82:level=false:attack=5:release=100,aresample=48000`, '-b:a', '320k', out]) === null ? null : out;
 }
 // Real photos for songs without their own cover: public-domain (CC0) StockSnap photos found through Openverse.
 // Downloaded while Netlify builds. Each song gets a different one.
