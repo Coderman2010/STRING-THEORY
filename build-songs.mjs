@@ -31,6 +31,37 @@ function master(f) {
   const out = `mastered/${f}.mp3`; // limiter stops the louder version from clipping
   return ff(['-y', '-i', src, '-vn', '-af', `${chain},volume=${(TARGET - i).toFixed(2)}dB,alimiter=limit=0.84:level=false`, '-b:a', '192k', out]) === null ? null : out;
 }
+// Real photos for songs without their own cover: public-domain (CC0) StockSnap photos found through Openverse.
+// Downloaded while Netlify builds. Each song gets a different one.
+const WANT_PHOTOS = !!(process.env.NETLIFY || process.env.FETCH_PHOTOS);
+const THEMES = ['sunset', 'mountains', 'city night', 'stars'];
+async function findPhotos(need) {
+  const lists = THEMES.map(() => []);
+  for (let page = 1; page <= 3 && lists.flat().length < Math.max(need, 50); page++)
+    await Promise.all(THEMES.map(async (q, t) => {
+      try {
+        const url = 'https://api.openverse.org/v1/images/?' + new URLSearchParams({ q, license: 'cc0', source: 'stocksnap', page_size: '20', page: String(page) });
+        const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) return console.log(`photo search "${q}" failed: ${res.status}`);
+        lists[t].push(...(await res.json()).results.map(x => x.url));
+      } catch (e) { console.log(`photo search "${q}" failed: ${e.message}`); }
+    }));
+  const mixed = [];
+  for (let k = 0; k < Math.max(...lists.map(l => l.length)); k++) for (const l of lists) if (l[k]) mixed.push(l[k]);
+  return [...new Set(mixed)];
+}
+async function download(queue, file) {
+  while (queue.length) {
+    try {
+      const res = await fetch(queue.shift(), { signal: AbortSignal.timeout(15000) });
+      if (!res.ok || !/^image\/jpe?g/.test(res.headers.get('content-type') || '')) continue;
+      mkdirSync('covers', { recursive: true });
+      writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      return file;
+    } catch {}
+  }
+  return '';
+}
 const used = new Set();
 const songs = files.map(f => {
   const base = parse(f).name, [title, artist = 'Unknown', category = 'Other', flag = ''] = base.split(' - ').map(x => x.trim());
@@ -40,6 +71,12 @@ const songs = files.map(f => {
   const img = IMG.map(e => `${base}.${e}`).find(n => existsSync('artwork/' + n));
   return { id, title, artist, category, audio: (master(f) || 'music/' + f).split('/').map(enc).join('/'), cover: img ? 'artwork/' + enc(img) : '', new: /^new$/i.test(flag) };
 });
+if (WANT_PHOTOS) {
+  const bare = songs.filter(s => !s.cover), queue = await findPhotos(bare.length);
+  let got = 0;
+  for (const s of bare) if ((s.cover = await download(queue, `covers/${s.id}.jpg`))) got++;
+  console.log(`photos: ${got} of ${bare.length} song(s)`);
+}
 const photos = existsSync('about') ? readdirSync('about').filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(f => 'about/' + enc(f)) : [];
 writeFileSync('songs.js', 'window.SONGS_DATA=' + JSON.stringify(songs, null, 1).replace(/</g, '\\u003c') + ';\n' + (photos.length ? 'window.ABOUT_PHOTOS=' + JSON.stringify(photos) + ';\n' : ''));
 console.log(`songs.js written: ${songs.length} song(s)`);
