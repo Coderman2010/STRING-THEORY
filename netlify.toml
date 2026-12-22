@@ -1,5 +1,5 @@
 [build]
-  command = "node build-songs.mjs"
+  command = "node build-songs.mjs && rm -rf node_modules"
   publish = "."
 
 [build.environment]
@@ -25,6 +25,11 @@
 # Recordings and photos: cache for a day (originals are never modified or re-encoded)
 [[headers]]
   for = "/music/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[headers]]
+  for = "/mastered/*"
   [headers.values]
     Cache-Control = "public, max-age=86400"
 

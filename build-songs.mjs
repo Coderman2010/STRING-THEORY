@@ -1,13 +1,36 @@
 // Reads every audio file in /music and writes songs.js. Name files:  Title - Artist - Category.mp3
 // Add " - New" at the end of a name to mark it as a new hit:  Title - Artist - Category - New.mp3
 // Optional cover: artwork/<same file name>.jpg (or .png/.webp)
-import { readdirSync, existsSync, writeFileSync } from 'node:fs';
+import { readdirSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { parse } from 'node:path';
 // Percent-encode a file name for use in a URL (also ' ( ) ! * so it can never break out of quotes)
 const enc = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 const AUDIO = /\.(mp3|m4a|wav|ogg|flac|aac)$/i, IMG = ['jpg', 'jpeg', 'png', 'webp'];
 const files = existsSync('music') ? readdirSync('music').filter(f => !f.startsWith('.') && AUDIO.test(f)).sort((a, b) => a.localeCompare(b)) : [];
 const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
+// Sound clean-up: balance left/right and even out the volume on COPIES in /mastered.
+// The originals in /music are only read. If anything fails, the site plays the original.
+const TARGET = -16; // loudness in LUFS (Spotify uses -14; -16 squashes quiet recordings less)
+const FFMPEG = await import('ffmpeg-static').then(m => m.default).catch(() => 'ffmpeg');
+const ff = args => { const r = spawnSync(FFMPEG, ['-hide_banner', '-nostats', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0 ? r.stderr : null; };
+function master(f) {
+  if (process.env.SKIP_MASTER) return null; // used by the browser tests
+  const src = 'music/' + f, st = 'aformat=channel_layouts=stereo';
+  const stats = ff(['-i', src, '-vn', '-af', st + ',astats=measure_perchannel=RMS_level:measure_overall=none', '-f', 'null', '-']);
+  const [l, r] = [...(stats || '').matchAll(/RMS level dB: (\S+)/g)].map(m => m[1] === '-inf' ? -120 : Number(m[1]));
+  if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(l, r) < -60) return null;
+  let pan;
+  if (Math.min(l, r) < -60) { const c = l > r ? 'c0' : 'c1'; pan = `pan=stereo|c0=${c}|c1=${c}`; } // one side silent
+  else { const half = Math.max(-6, Math.min(6, (r - l) / 2)); pan = `pan=stereo|c0=${(10 ** (half / 20)).toFixed(4)}*c0|c1=${(10 ** (-half / 20)).toFixed(4)}*c1`; }
+  const chain = `${st},${pan}`;
+  const loud = ff(['-i', src, '-vn', '-af', chain + ',ebur128', '-f', 'null', '-']);
+  const i = Number((loud || '').split('Summary:')[1]?.match(/I:\s+(\S+) LUFS/)?.[1]);
+  if (!Number.isFinite(i) || i < -60) return null;
+  mkdirSync('mastered', { recursive: true });
+  const out = `mastered/${f}.mp3`; // limiter stops the louder version from clipping
+  return ff(['-y', '-i', src, '-vn', '-af', `${chain},volume=${(TARGET - i).toFixed(2)}dB,alimiter=limit=0.84:level=false`, '-b:a', '192k', out]) === null ? null : out;
+}
 const used = new Set();
 const songs = files.map(f => {
   const base = parse(f).name, [title, artist = 'Unknown', category = 'Other', flag = ''] = base.split(' - ').map(x => x.trim());
@@ -15,7 +38,7 @@ const songs = files.map(f => {
   while (used.has(id)) id = root + '-' + k++;
   used.add(id);
   const img = IMG.map(e => `${base}.${e}`).find(n => existsSync('artwork/' + n));
-  return { id, title, artist, category, audio: 'music/' + enc(f), cover: img ? 'artwork/' + enc(img) : '', new: /^new$/i.test(flag) };
+  return { id, title, artist, category, audio: (master(f) || 'music/' + f).split('/').map(enc).join('/'), cover: img ? 'artwork/' + enc(img) : '', new: /^new$/i.test(flag) };
 });
 const photos = existsSync('about') ? readdirSync('about').filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(f => 'about/' + enc(f)) : [];
 writeFileSync('songs.js', 'window.SONGS_DATA=' + JSON.stringify(songs, null, 1).replace(/</g, '\\u003c') + ';\n' + (photos.length ? 'window.ABOUT_PHOTOS=' + JSON.stringify(photos) + ';\n' : ''));

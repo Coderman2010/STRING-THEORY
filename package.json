@@ -2,7 +2,7 @@
   "name": "string-theory",
   "version": "2.0.0",
   "private": true,
-  "description": "STRING THEORY: Ethan Rodrigues' guitar archive (static site, no runtime dependencies)",
+  "description": "STRING THEORY: Ethan Rodrigues' guitar archive (static site; ffmpeg is used only while building)",
   "scripts": {
     "build": "node build-songs.mjs",
     "serve": "node tests/serve.mjs .",
@@ -10,5 +10,6 @@
     "test:browser": "node --test tests/smoke.test.mjs",
     "test": "npm run build && npm run test:unit && npm run test:browser"
   },
+  "dependencies": { "ffmpeg-static": "5.2.0" },
   "engines": { "node": ">=18" }
 }

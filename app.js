@@ -29,8 +29,11 @@ const state={cat:'All',q:'',cur:-1,avail:{},auto:0,skip:0,nf0:1};
 
 /* ---------- audio engine (real <audio> + Web Audio analyser) ---------- */
 const au=new Audio();au.preload='metadata';au.volume=.8;
-let ctx,an,fd,level=0;
-function initCtx(){if(ctx)return;try{ctx=new(window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaElementSource(au);an=ctx.createAnalyser();an.fftSize=256;an.smoothingTimeConstant=.8;src.connect(an);an.connect(ctx.destination);fd=new Uint8Array(an.frequencyBinCount)}catch(e){ctx=null}}
+let ctx,an,fd,vg,level=0,vol=.8;
+// iPhone ignores au.volume, so there a gain node does the volume
+const FIXVOL=(()=>{const a=new Audio();a.volume=.5;return a.volume!==.5})();
+const setVol=v=>{vol=au.volume=+v;if(FIXVOL){vol=+v;initCtx();if(vg)vg.gain.value=vol;if(ctx&&ctx.state==='suspended')ctx.resume()}};
+function initCtx(){if(ctx)return;try{ctx=new(window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaElementSource(au);an=ctx.createAnalyser();an.fftSize=256;an.smoothingTimeConstant=.8;src.connect(an);vg=ctx.createGain();vg.gain.value=FIXVOL?vol:1;an.connect(vg);vg.connect(ctx.destination);fd=new Uint8Array(an.frequencyBinCount)}catch(e){ctx=null}}
 function announce(t){const e=$('#sr');e.textContent='';setTimeout(()=>{e.textContent=t},60)}
 function playFail(e){if(e&&e.name==='AbortError')return;const m=e&&e.name==='NotAllowedError'?'Tap play to start the audio.':'This recording could not be played.';setMsg(m);announce(m)}
 function load(i,play){
@@ -52,8 +55,8 @@ au.addEventListener('error',()=>{if(state.cur<0||!au.getAttribute('src'))return;
  m=c===2?'Network problem while loading this recording.':c===3?'This recording could not be decoded.':'Audio file not found or unsupported: '+s.audio;
  state.avail[s.id]=0;setMsg(m);announce(m);paint();renderList();if(state.auto&&state.skip++<SONGS.length)setTimeout(()=>step(1),600)});
 $('#seek').addEventListener('input',e=>{if(au.duration)au.currentTime=e.target.value/1000*au.duration;e.target.style.setProperty('--p',e.target.value/10+'%')});
-function paintVol(){const z=au.muted||au.volume===0;$('#mute').innerHTML=z?I.mute:I.vol;$('#mute').setAttribute('aria-label',z?'Unmute':'Mute');$('#vol').value=au.muted?0:au.volume;$('#vol').style.setProperty('--p',(au.muted?0:au.volume*100)+'%');$('#mmvol').innerHTML=z?I.mute:I.vol;$('#vf').style.height=(au.muted?0:au.volume*100)+'%'}
-$('#vol').addEventListener('input',e=>{au.muted=false;au.volume=e.target.value;paintVol()});$('#mute').addEventListener('click',()=>{au.muted=!au.muted;paintVol()});
+function paintVol(){const z=au.muted||vol===0;$('#mute').innerHTML=z?I.mute:I.vol;$('#mute').setAttribute('aria-label',z?'Unmute':'Mute');$('#vol').value=au.muted?0:vol;$('#vol').style.setProperty('--p',(au.muted?0:vol*100)+'%');$('#mmvol').innerHTML=z?I.mute:I.vol;$('#vf').style.height=(au.muted?0:vol*100)+'%'}
+$('#vol').addEventListener('input',e=>{au.muted=false;setVol(e.target.value);paintVol()});$('#mute').addEventListener('click',()=>{au.muted=!au.muted;paintVol()});
 const ctlHTML=()=>`<button class="ib ${au.loop?'on':''}" data-a="loop" aria-label="Repeat this track" aria-pressed="${au.loop}">${I.loop}</button><button class="ib" data-a="b15" aria-label="Back 15 seconds">${I.b15}</button><button class="ib" data-a="prev" aria-label="Previous track">${I.prev}</button><button class="ib main" data-a="pp" aria-label="${au.paused?'Play':'Pause'}">${au.paused?I.play:I.pause}</button><button class="ib" data-a="next" aria-label="Next track">${I.next}</button><button class="ib" data-a="f15" aria-label="Forward 15 seconds">${I.f15}</button><button class="ib sp" data-a="speed" aria-label="Playback speed">${au.playbackRate}x</button>`;
 const SPEEDS=[1,1.25,1.5,.75],seekBy=d=>{if(au.duration)au.currentTime=Math.max(0,Math.min(au.duration,au.currentTime+d))};
 function act(a){if(a==='pp')toggle();else if(a==='prev')step(-1);else if(a==='next')step(1);else if(a==='loop'){au.loop=!au.loop;paint()}else if(a==='b15')seekBy(-15);else if(a==='f15')seekBy(15);else if(a==='speed'){au.defaultPlaybackRate=au.playbackRate=SPEEDS[(SPEEDS.indexOf(au.playbackRate)+1)%SPEEDS.length];paint()}}
@@ -88,10 +91,13 @@ const rlSoon=()=>{clearTimeout(rlSoon.t);rlSoon.t=setTimeout(renderList,100)};
 
 /* ---------- router ---------- */
 function fillTrack(i){const s=SONGS[i];$('#tcov').style.backgroundImage=bg(s);$('#tcov').textContent='';$('#tmeta').textContent=s.category+' arrangement';$('#ttitle').textContent=s.title;$('#tartist').textContent=s.artist;document.title=s.title+' — STRING THEORY';renderTrackList()}
+function markNav(n){document.querySelectorAll('[data-nav]').forEach(a=>a.toggleAttribute('aria-current',a.dataset.nav===n))}
+function spy(){if(state.route!=='home')return;const past=id=>document.getElementById(id).getBoundingClientRect().top<innerHeight*.5;markNav(past('about')?'about':past('archive')?'archive':'home')}
+addEventListener('scroll',spy,{passive:true});
 function route(){
  const h=location.hash.replace(/^#\/?/,''),[p,id]=h.split('/');state.route=p==='track'&&SONGS.find(s=>s.id===id)?'track':'home';state.tgt=p==='archive'||p==='about'?p:null;
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===state.route));
- document.querySelectorAll('[data-nav]').forEach(a=>a.toggleAttribute('aria-current',a.dataset.nav===(state.tgt||(state.route==='track'?'archive':'home'))));
+ markNav(state.tgt||(state.route==='track'?'archive':'home'));
  if(state.route==='track'){const i=SONGS.findIndex(x=>x.id===id);if(i!==state.cur)load(i,false);else fillTrack(i);setMsg(state.avail[SONGS[i].id]===0?'Audio file not found: '+SONGS[i].audio:'')}
  paint();state.tgt?document.getElementById(state.tgt).scrollIntoView():window.scrollTo(0,0);document.title=(state.route==='track'?SONGS[state.cur].title+' — ':'')+'STRING THEORY';
  if(state.route==='track'&&!state.nf0)$('#ttitle').focus({preventScroll:true});state.nf0=0;gl&&gl.visible(state.route==='home');
@@ -140,13 +146,15 @@ const seen=(el,f)=>new IntersectionObserver(es=>f(es[0].isIntersecting)).observe
 function mkRenderer(T,cv){try{const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:1.75));r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.95;return r}catch(e){cv.style.display='none';return null}}
 
 let sctx;const bufs={};
-function pluck(f){try{sctx=sctx||new(window.AudioContext||window.webkitAudioContext)();if(sctx.state==='suspended')sctx.resume();let b=bufs[f];
- if(!b){const sr=sctx.sampleRate,N=Math.round(sr/f),len=Math.floor(sr*2.2),d=new Float32Array(len);for(let i=0;i<N;i++)d[i]=Math.random()*2-1;for(let i=N;i<len;i++)d[i]=.498*(d[i-N]+(d[i-N-1]||0));b=sctx.createBuffer(1,len,sr);b.copyToChannel(d,0);bufs[f]=b}
+function noteBuf(f){sctx=sctx||new(window.AudioContext||window.webkitAudioContext)();let b=bufs[f];
+ if(!b){const sr=sctx.sampleRate,N=Math.round(sr/f),len=Math.floor(sr*2.2),d=new Float32Array(len);for(let i=0;i<N;i++)d[i]=Math.random()*2-1;for(let i=N;i<len;i++)d[i]=.498*(d[i-N]+(d[i-N-1]||0));b=sctx.createBuffer(1,len,sr);b.copyToChannel(d,0);bufs[f]=b}return b}
+function pluck(f){try{const b=noteBuf(f);if(sctx.state==='suspended')sctx.resume();
  const o=sctx.createBufferSource(),g=sctx.createGain();o.buffer=b;g.gain.value=.55;o.connect(g);g.connect(sctx.destination);o.start()}catch(e){}}
 const NOTES=[['C',261.63],['D',293.66],['E',329.63],['F',349.23],['G',392],['A',440],['B',493.88],['C',523.25]];let ni=0;
 function showNote(n){const e=$('#note');e.textContent=n;e.classList.remove('show');void e.offsetWidth;e.classList.add('show');const h=$('#hint');if(h)h.remove()}
 let gp=0;function tapNote(){const [n,f]=NOTES[ni++%8];pluck(f);gp=1;showNote(n);if(gl.wake)gl.wake()}
 function initGuitar(T){
+ try{NOTES.forEach(n=>noteBuf(n[1]));['touchend','pointerup'].forEach(t=>document.addEventListener(t,()=>{if(sctx.state==='suspended')sctx.resume()},{passive:true}))}catch(e){}
  const cv=$('#gl'),r=mkRenderer(T,cv);if(!r)return;
  const sc=new T.Scene(),cam=new T.PerspectiveCamera(32,1,.1,50),G=new T.Group(),P=new T.Group();P.position.y=-.75;G.add(P);sc.add(G);
  sc.add(new T.AmbientLight(0xffffff,.35));const key=new T.DirectionalLight(0xffe2b8,1.5);key.position.set(3,4,5);sc.add(key);
@@ -178,18 +186,19 @@ function initGuitar(T){
   m.position.copy(p0).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());strs.push([m,m.position.z])}
  const ray=new T.Raycaster(),pt=new T.Vector2(),hit=e=>{const q=cv.getBoundingClientRect();pt.set((e.clientX-q.left)/q.width*2-1,-((e.clientY-q.top)/q.height)*2+1);ray.setFromCamera(pt,cam);return ray.intersectObject(G,true).length>0};
  cv.addEventListener('pointerdown',e=>{if(hit(e))tapNote()});cv.addEventListener('pointermove',e=>{cv.style.cursor=hit(e)?'pointer':''});
- let mx=0,my=0,drawn=false,hv=true;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});seen($('.hero'),v=>{hv=v;if(v&&gl.wake)gl.wake()});
- const DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;mx=Math.max(-.5,Math.min(.5,e.gamma/55));my=Math.max(-.5,Math.min(.5,(e.beta-50)/55))};
- if(coarse){const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone';if(DO){if(typeof DO.requestPermission==='function')cv.addEventListener('click',()=>DO.requestPermission().then(r=>{if(r==='granted')addEventListener('deviceorientation',onO)}).catch(()=>{}),{once:true});else addEventListener('deviceorientation',onO)}}
+ let mx=0,my=0,tz=0,drawn=false,hv=true;addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});seen($('.hero'),v=>{hv=v;if(v&&gl.wake)gl.wake()});
+ const DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
+ if(coarse){const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone';if(DO){if(typeof DO.requestPermission==='function'){const ask=()=>DO.requestPermission().then(r=>{document.removeEventListener('touchend',ask);if(r==='granted')addEventListener('deviceorientation',onO)}).catch(()=>{});document.addEventListener('touchend',ask)}else addEventListener('deviceorientation',onO)}}
  function size(){const w=cv.clientWidth,h=cv.clientHeight,wide=w/h>1.1;r.setSize(w,h,false);cam.aspect=w/h;const sh=innerHeight<700;cam.position.set(0,0,wide?7:(sh?15:12));G.position.set(wide?1.9:0,wide?0:(sh?1.6:1.1),0);cam.updateProjectionMatrix();drawn=false}
  addEventListener('resize',()=>{size();wake()});size();
  let on=0,lt=0,fs=16,slow=0,pr=r.getPixelRatio();function wake(){if(!on){on=1;requestAnimationFrame(loop)}}gl.wake=wake;document.addEventListener('visibilitychange',wake);
  function loop(t){on=0;if(!gl.v||!hv||document.hidden)return;if(RM&&drawn&&gp<.01)return;drawn=true;
   const nw=performance.now(),dt=nw-lt;lt=nw;if(dt<200){fs=fs*.9+dt*.1;if(fs>36&&pr>1&&++slow>60){pr=Math.max(1,pr-.25);r.setPixelRatio(pr);size();slow=0}}
   t/=1000;
-  G.rotation.y+=(( -.55+mx*.9+Math.sin(t*.4)*.25)-G.rotation.y)*.06;G.rotation.x+=((my*.4)-G.rotation.x)*.06;G.rotation.z=-.38+Math.sin(t*.5)*.03;
+  const k=coarse?1:0;tz+=((k*mx*.55)-tz)*.1;
+  G.rotation.y+=(( -.55+mx*(k?1.8:.9)+Math.sin(t*.4)*.25)-G.rotation.y)*(k?.1:.06);G.rotation.x+=((my*(k?.6:.4))-G.rotation.x)*(k?.1:.06);G.rotation.z=-.38+tz+Math.sin(t*.5)*.03;
   gp*=.9;G.scale.setScalar(1+level*.06+gp*.04);rim.intensity=2.5+level*12+gp*8;key.intensity=1.5+level*1.0;
-  r.render(sc,cam);if(!RM||gp>.01)wake()}wake();
+  r.render(sc,cam);if(!RM||gp>.01)wake()}size();r.render(sc,cam);wake();
 }
 
 const ABOUT_DEFAULT=['about/1.jpg','about/2.jpg','about/3.jpg','about/4.jpg','about/5.jpg','about/6.jpg','about/7.jpg','about/8.jpg'];
@@ -211,7 +220,7 @@ function initGallery(T){
 const T0=performance.now();function hideLoader(){const l=$('#loader');if(!l||l.dataset.h)return;l.dataset.h=1;setTimeout(()=>{l.classList.add('out');setTimeout(()=>l.remove(),700)},Math.max(0,1600-(performance.now()-T0)))}setTimeout(hideLoader,7000);
 function lazyGallery(T){const el=$('#about');if(!('IntersectionObserver' in window)){initGallery(T);return}new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();initGallery(T)}},{rootMargin:'900px 0px'}).observe(el)}
 function loadThree(){const s=document.createElement('script');s.src='vendor/three-0.128.0.min.js';s.onload=()=>{try{initGuitar(THREE);lazyGallery(THREE)}finally{hideLoader()}};s.onerror=()=>{$('#gl').style.display='none';$('#gal').style.display='none';hideLoader()};document.head.appendChild(s)}
-addEventListener('load',()=>(window.requestIdleCallback||setTimeout)(loadThree));
+setTimeout(loadThree); // start right away so the guitar is ready behind the loading screen
 
 new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){$('#sign').classList.add('in');o.disconnect()}},{threshold:.6}).observe($('#sign'));
 const goTrack=()=>{if(state.cur>=0)location.hash='#/track/'+SONGS[state.cur].id};
@@ -219,6 +228,7 @@ $('#mm').addEventListener('click',e=>{if(!e.target.closest('button,.vp'))goTrack
 document.addEventListener('click',e=>{const v=e.target.closest('[data-m=vol]');if(v)$('#vp').hidden=!$('#vp').hidden;else if(!e.target.closest('.vp'))$('#vp').hidden=true;$('#mmvol').setAttribute('aria-expanded',String(!$('#vp').hidden))});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#vp').hidden){$('#vp').hidden=true;$('#mmvol').setAttribute('aria-expanded','false');$('#mmvol').focus()}});
 $('#kb').addEventListener('click',tapNote);
-const vt=$('#vt'),setV=e=>{const q=vt.getBoundingClientRect();au.muted=false;au.volume=Math.max(0,Math.min(1,1-(e.clientY-q.top)/q.height));paintVol()};
-vt.addEventListener('pointerdown',e=>{vt.setPointerCapture(e.pointerId);setV(e);vt.onpointermove=setV});vt.addEventListener('pointerup',()=>{vt.onpointermove=null});
+const vt=$('#vt'),vp=$('#vp'),setV=e=>{const q=vt.getBoundingClientRect();au.muted=false;setVol(Math.max(0,Math.min(1,1-(e.clientY-q.top)/q.height)));paintVol()};
+// the whole pill is draggable, not only the thin line
+vp.addEventListener('pointerdown',e=>{e.preventDefault();vp.setPointerCapture(e.pointerId);setV(e);vp.onpointermove=setV});vp.addEventListener('pointerup',()=>{vp.onpointermove=null});vp.addEventListener('pointercancel',()=>{vp.onpointermove=null});
 paintVol();renderChips();renderList();route();wakeWaves();
