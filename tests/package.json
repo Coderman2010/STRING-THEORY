@@ -1,0 +1,8 @@
+{
+  "name": "string-theory-tests",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only test dependencies. Netlify does not install these (it only reads the root package.json).",
+  "dependencies": { "puppeteer-core": "^23.0.0" },
+  "optionalDependencies": { "@sparticuz/chromium": "^131.0.0" }
+}

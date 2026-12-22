@@ -1,4 +1,4 @@
-# STRING-THEORY
+# STRING THEORY
 
 Ethan Rodrigues' guitar archive: a small static website for listening to recordings and arrangements.
 Plain HTML, CSS and JavaScript. No framework, no backend, no accounts, no database.
