@@ -131,6 +131,10 @@ function observeRows(){document.querySelectorAll('.rl li[data-id]').forEach((el,
 const stack=$('#stack'),YS=[15,32,8,22,44],RS=[-3,2,-2,3,-2];
 stack.innerHTML=[...SONGS].reverse().map(s=>{const i=SONGS.indexOf(s);return `<div class="c" data-i="${i}" style="--k:${i};--y:${YS[i%5]}px;--r:${RS[i%5]}deg;--dl:${Math.min(i,8)*.12}s;z-index:${i+1}"><div class="ph" style="background-image:${esc(bg(s))}"></div><div class="bar"><div class="pr"><i></i></div><button class="pb" data-card="${i}" aria-label="Play ${esc(s.title)}">${I.play}</button><div class="ct"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span></div></div></div>`}).join('');
 stack.scrollLeft=stack.scrollWidth;
+// once per visit: glide from the rightmost card to the middle one. Any touch stops it.
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let stop=false;['pointerdown','touchstart','wheel','keydown'].forEach(n=>stack.addEventListener(n,()=>{stop=true},{passive:true}));
+ const io=new IntersectionObserver(es=>{if(!es[0].isIntersecting)return;io.disconnect();const max=stack.scrollWidth-stack.clientWidth,from=max,to=max/2;stack.scrollLeft=from;
+  setTimeout(()=>{let t0;requestAnimationFrame(function step(t){if(stop)return;t0=t0||t;const k=Math.min(1,(t-t0)/1500);stack.scrollLeft=from+(to-from)*(k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2);if(k<1)requestAnimationFrame(step)})},400)},{threshold:.6});io.observe(stack)}
 function cardProg(){document.querySelectorAll('.c').forEach(c=>{c.querySelector('.pr i').style.width=(+c.dataset.i===state.cur&&au.duration?au.currentTime/au.duration*100:0)+'%'})}
 function paintCards(){document.querySelectorAll('.pb').forEach(b=>{const on=+b.dataset.card===state.cur&&!au.paused;b.innerHTML=on?I.pause:I.play});cardProg()}
 stack.addEventListener('click',e=>{const b=e.target.closest('[data-card]');if(!b)return;const i=+b.dataset.card;i===state.cur?toggle():load(i,true)});
@@ -157,7 +161,7 @@ const NOTES=[['C',261.63],['D',293.66],['E',329.63],['F',349.23],['G',392],['A',
 // build all notes behind the loading screen, so the first tap has nothing to compute
 try{NOTES.forEach(([,f])=>noteBuf(f))}catch(e){}
 function unlock(){try{if(sctx&&sctx.state!=='running')sctx.resume();const s=sctx.createBufferSource();s.buffer=sctx.createBuffer(1,1,sctx.sampleRate);s.connect(sctx.destination);s.start()}catch(e){}}
-function showNote(n){const e=$('#note');e.textContent=n;e.classList.remove('show');void e.offsetWidth;e.classList.add('show');const h=$('#hint');if(h)h.remove()}
+function showNote(n){const e=$('#note');e.textContent=n;e.classList.remove('show');void e.offsetWidth;e.classList.add('show');const h=$('#hint');if(h)h.style.visibility='hidden'}
 let gp=0;function tapNote(){const [n,f]=NOTES[ni++%8];pluck(f);gp=1;showNote(n);if(gl.wake)gl.wake()}
 function initGuitar(T){
  try{NOTES.forEach(n=>noteBuf(n[1]));['touchend','pointerup'].forEach(t=>document.addEventListener(t,()=>{if(sctx.state==='suspended')sctx.resume()},{passive:true}))}catch(e){}
@@ -193,7 +197,7 @@ function initGuitar(T){
  const ray=new T.Raycaster(),pt=new T.Vector2(),hit=e=>{const q=cv.getBoundingClientRect();pt.set((e.clientX-q.left)/q.width*2-1,-((e.clientY-q.top)/q.height)*2+1);ray.setFromCamera(pt,cam);return ray.intersectObject(G,true).length>0};
  cv.addEventListener('pointerdown',e=>{if(hit(e))tapNote()});cv.addEventListener('pointermove',e=>{cv.style.cursor=hit(e)?'pointer':''});
  let mx=0,my=0,tz=0,drawn=false,hv=true;addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});seen($('.hero'),v=>{hv=v;if(v&&gl.wake)gl.wake()});
- let got=0;const tiltHint=()=>{const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone'},DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;if(!got){got=1;tiltHint()}mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
+ let got=0;const tiltHint=()=>{const t=$('#tl');if(t)t.hidden=false},DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;if(!got){got=1;tiltHint()}mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
  if(coarse){if(DO)addEventListener('deviceorientation',onO);
   // some browsers send no orientation data: read gravity from the motion sensor instead
   let hinted=0;addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(got||!g||g.x==null||g.y==null)return;if(!hinted){hinted=1;tiltHint()}mx=Math.max(-.7,Math.min(.7,-g.x/6.5));my=Math.max(-.7,Math.min(.7,(Math.atan2(g.y,g.z)*57.3-50)/40))})}
