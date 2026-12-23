@@ -226,9 +226,9 @@ function initGallery(T){
 const T0=performance.now();// phones only allow sound and motion after a tap, so ask for both on the loading screen
 function showEnter(l){l.style.animation='none';const b=document.createElement('button');b.id='enter';b.type='button';b.textContent='Tap to enter';l.querySelector('p').replaceWith(b);
  b.addEventListener('click',()=>{const D=window.DeviceOrientationEvent;if(D&&D.requestPermission)D.requestPermission().catch(()=>{});unlock();l.classList.add('out');setTimeout(()=>l.remove(),700)});b.focus({preventScroll:true})}
-function hideLoader(){const l=$('#loader');if(!l||l.dataset.h)return;if(matchMedia('(pointer:coarse)').matches){l.dataset.h=1;showEnter(l);return}l.dataset.h=1;setTimeout(()=>{l.classList.add('out');setTimeout(()=>l.remove(),700)},Math.max(0,1600-(performance.now()-T0)))}setTimeout(hideLoader,7000);
+function hideLoader(){const l=$('#loader');if(!l||l.dataset.h)return;if(matchMedia('(pointer:coarse)').matches){l.dataset.h=1;showEnter(l);return}l.dataset.h=1;setTimeout(()=>{l.classList.add('out');setTimeout(()=>l.remove(),700)},Math.max(0,1600-(performance.now()-T0)))}setTimeout(hideLoader,Math.max(0,6500-performance.now())); // never hold visitors past about 6.5s, even if the guitar is late
 function lazyGallery(T){const el=$('#about');if(!('IntersectionObserver' in window)){initGallery(T);return}new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){o.disconnect();initGallery(T)}},{rootMargin:'900px 0px'}).observe(el)}
-function loadThree(){const s=document.createElement('script');s.src='vendor/three-0.128.0.min.js';s.onload=()=>{try{initGuitar(THREE);lazyGallery(THREE)}finally{hideLoader()}};s.onerror=()=>{$('#gl').style.display='none';$('#gal').style.display='none';hideLoader()};document.head.appendChild(s)}
+function loadThree(){const s=document.createElement('script');s.src='vendor/three-0.128.0.min.js';s.onload=()=>{try{initGuitar(THREE);lazyGallery(THREE)}finally{requestAnimationFrame(()=>requestAnimationFrame(hideLoader))}};s.onerror=()=>{$('#gl').style.display='none';$('#gal').style.display='none';hideLoader()};document.head.appendChild(s)}
 setTimeout(loadThree); // start right away so the guitar is ready behind the loading screen
 
 new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){$('#sign').classList.add('in');o.disconnect()}},{threshold:.6}).observe($('#sign'));
