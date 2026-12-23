@@ -131,10 +131,12 @@ function observeRows(){document.querySelectorAll('.rl li[data-id]').forEach((el,
 const stack=$('#stack'),YS=[15,32,8,22,44],RS=[-3,2,-2,3,-2];
 stack.innerHTML=[...SONGS].reverse().map(s=>{const i=SONGS.indexOf(s);return `<div class="c" data-i="${i}" style="--k:${i};--y:${YS[i%5]}px;--r:${RS[i%5]}deg;--dl:${Math.min(i,8)*.12}s;z-index:${i+1}"><div class="ph" style="background-image:${esc(bg(s))}"></div><div class="bar"><div class="pr"><i></i></div><button class="pb" data-card="${i}" aria-label="Play ${esc(s.title)}">${I.play}</button><div class="ct"><b>${esc(s.title)}</b><span>${esc(s.artist)}</span></div></div></div>`}).join('');
 stack.scrollLeft=stack.scrollWidth;
-// once per visit: glide from the rightmost card to the middle one. Any touch stops it.
-if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let stop=false;['pointerdown','touchstart','wheel','keydown'].forEach(n=>stack.addEventListener(n,()=>{stop=true},{passive:true}));
- const io=new IntersectionObserver(es=>{if(!es[0].isIntersecting)return;io.disconnect();const max=stack.scrollWidth-stack.clientWidth,from=max,to=max/2;stack.scrollLeft=from;
-  setTimeout(()=>{let t0;requestAnimationFrame(function step(t){if(stop)return;t0=t0||t;const k=Math.min(1,(t-t0)/1500);stack.scrollLeft=from+(to-from)*(k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2);if(k<1)requestAnimationFrame(step)})},400)},{threshold:.6});io.observe(stack)}
+// every time the cards come back into view: glide from the rightmost card to the middle one. Any touch stops it.
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let stop=false,armed=true,timer,frame;['pointerdown','touchstart','wheel','keydown'].forEach(n=>stack.addEventListener(n,()=>{stop=true},{passive:true}));
+ new IntersectionObserver(es=>{const e=es[es.length-1];
+  if(!e.isIntersecting){armed=true;clearTimeout(timer);cancelAnimationFrame(frame);return}
+  if(!armed||e.intersectionRatio<.6)return;armed=false;stop=false;const max=stack.scrollWidth-stack.clientWidth;stack.scrollLeft=max;
+  timer=setTimeout(()=>{let t0;frame=requestAnimationFrame(function step(t){if(stop)return;t0=t0||t;const k=Math.min(1,(t-t0)/1500);stack.scrollLeft=max-max/2*(k<.5?4*k*k*k:1-Math.pow(2-2*k,3)/2);if(k<1)frame=requestAnimationFrame(step)})},400)},{threshold:[0,.6]}).observe(stack)}
 function cardProg(){document.querySelectorAll('.c').forEach(c=>{c.querySelector('.pr i').style.width=(+c.dataset.i===state.cur&&au.duration?au.currentTime/au.duration*100:0)+'%'})}
 function paintCards(){document.querySelectorAll('.pb').forEach(b=>{const on=+b.dataset.card===state.cur&&!au.paused;b.innerHTML=on?I.pause:I.play});cardProg()}
 stack.addEventListener('click',e=>{const b=e.target.closest('[data-card]');if(!b)return;const i=+b.dataset.card;i===state.cur?toggle():load(i,true)});
