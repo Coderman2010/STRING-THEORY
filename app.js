@@ -28,8 +28,8 @@ const cov=(s,c='')=>`<div class="cov ${c}" ${s.cover?`style="background-image:ur
 const state={cat:'All',q:'',cur:-1,avail:{},auto:0,skip:0,nf0:1};
 
 /* ---------- audio engine (real <audio> + Web Audio analyser) ---------- */
-const au=new Audio();au.preload='metadata';au.volume=.8;
-let ctx,an,fd,vg,level=0,vol=.8;
+const au=new Audio();au.preload='metadata';au.volume=1;
+let ctx,an,fd,vg,level=0,vol=1;
 // iPhone ignores au.volume, so there a gain node does the volume
 const FIXVOL=(()=>{const a=new Audio();a.volume=.5;return a.volume!==.5})();
 const setVol=v=>{vol=au.volume=+v;if(FIXVOL){vol=+v;initCtx();if(vg)vg.gain.value=vol;if(ctx&&ctx.state==='suspended')ctx.resume()}};
