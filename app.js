@@ -106,12 +106,12 @@ window.addEventListener('hashchange',route);
 
 /* ---------- sound graph: real analyser data -> thin rounded white bars ---------- */
 const waves=[...document.querySelectorAll('canvas.wave')];
-var wd=0,waveOn=0,silent=0;function wakeWaves(){wd=40;if(!waveOn){waveOn=1;requestAnimationFrame(drawWaves)}}addEventListener('resize',wakeWaves);document.addEventListener('visibilitychange',wakeWaves);
+var wd=0,waveOn=0,silent=0,ls=0,tu=-1e4,lc=0;au.addEventListener('timeupdate',()=>{if(au.currentTime!==lc){lc=au.currentTime;tu=performance.now();wakeWaves()}});function wakeWaves(){wd=40;if(!waveOn){waveOn=1;requestAnimationFrame(drawWaves)}}addEventListener('resize',wakeWaves);document.addEventListener('visibilitychange',wakeWaves);
 function drawWaves(){
- const live=!au.paused;let s=0;
+ const live=!au.paused||performance.now()-tu<600;let s=0;
  if(live&&an){an.getByteFrequencyData(fd);for(let i=0;i<fd.length;i++)s+=fd[i];level+=((s/fd.length/255)-level)*.15}else level*=.95;
  // some phones give the page no sound data: after about half a second of nothing, move the bars anyway
- silent=live&&!s?silent+1:0;const fake=silent>30,t=performance.now()/1000;
+ silent=live&&(!s||s===ls)?silent+1:0;ls=s;const fake=silent>20,t=performance.now()/1000;
  for(const c of waves){if(!c.offsetParent)continue;const d=devicePixelRatio||1,w=c.clientWidth*d,h=c.clientHeight*d;if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   const g=c.getContext('2d'),sm=c.classList.contains('mini'),gap=(sm?6:10)*d,lw=(sm?2.5:4)*d,n=Math.max(4,Math.floor((w-lw)/gap)+1),H=c._h=c._h||[];
   g.clearRect(0,0,w,h);g.lineCap='round';g.lineWidth=lw;g.strokeStyle='#F5F5F0';g.beginPath();
@@ -146,7 +146,7 @@ new IntersectionObserver((es,o)=>{if(es[0].isIntersecting){stack.classList.add('
 /* ---------- Three.js (lazy): 3D acoustic guitar in the hero + depth gallery in About ---------- */
 const gl={v:true,visible(v){gl.v=v;if(v&&gl.wake)gl.wake()}},RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const seen=(el,f)=>new IntersectionObserver(es=>f(es[0].isIntersecting)).observe(el);
-function mkRenderer(T,cv){try{const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:1.75));r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.95;return r}catch(e){cv.style.display='none';return null}}
+function mkRenderer(T,cv){try{const r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'high-performance'});r.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.25:1.75));r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.95;return r}catch(e){cv.style.display='none';return null}}
 
 let sctx;const bufs={};
 function noteBuf(f){sctx=sctx||new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});let b=bufs[f];
@@ -193,13 +193,15 @@ function initGuitar(T){
  const ray=new T.Raycaster(),pt=new T.Vector2(),hit=e=>{const q=cv.getBoundingClientRect();pt.set((e.clientX-q.left)/q.width*2-1,-((e.clientY-q.top)/q.height)*2+1);ray.setFromCamera(pt,cam);return ray.intersectObject(G,true).length>0};
  cv.addEventListener('pointerdown',e=>{if(hit(e))tapNote()});cv.addEventListener('pointermove',e=>{cv.style.cursor=hit(e)?'pointer':''});
  let mx=0,my=0,tz=0,drawn=false,hv=true;addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});seen($('.hero'),v=>{hv=v;if(v&&gl.wake)gl.wake()});
- const DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
- if(coarse){const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone';if(DO){addEventListener('deviceorientation',onO)}}
+ let got=0;const tiltHint=()=>{const h=$('#hint');if(h)h.textContent='♪ Tap the guitar · tilt your phone'},DO=window.DeviceOrientationEvent,coarse=matchMedia('(pointer:coarse)').matches,onO=e=>{if(e.gamma==null)return;if(!got){got=1;tiltHint()}mx=Math.max(-.7,Math.min(.7,e.gamma/40));my=Math.max(-.7,Math.min(.7,(e.beta-50)/40))};
+ if(coarse){if(DO)addEventListener('deviceorientation',onO);
+  // some browsers send no orientation data: read gravity from the motion sensor instead
+  let hinted=0;addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(got||!g||g.x==null||g.y==null)return;if(!hinted){hinted=1;tiltHint()}mx=Math.max(-.7,Math.min(.7,-g.x/6.5));my=Math.max(-.7,Math.min(.7,(Math.atan2(g.y,g.z)*57.3-50)/40))})}
  function size(){const w=cv.clientWidth,h=cv.clientHeight,wide=w/h>1.1;r.setSize(w,h,false);cam.aspect=w/h;const sh=innerHeight<700;cam.position.set(0,0,wide?7:(sh?15:12));G.position.set(wide?1.9:0,wide?0:(sh?1.6:1.1),0);cam.updateProjectionMatrix();drawn=false}
  addEventListener('resize',()=>{size();wake()});size();
  let on=0,lt=0,fs=16,slow=0,pr=r.getPixelRatio();function wake(){if(!on){on=1;requestAnimationFrame(loop)}}gl.wake=wake;document.addEventListener('visibilitychange',wake);
  function loop(t){on=0;if(!gl.v||!hv||document.hidden)return;if(RM&&drawn&&gp<.01)return;drawn=true;
-  const nw=performance.now(),dt=nw-lt;lt=nw;if(dt<200){fs=fs*.9+dt*.1;if(fs>36&&pr>1&&++slow>60){pr=Math.max(1,pr-.25);r.setPixelRatio(pr);size();slow=0}}
+  const nw=performance.now(),dt=nw-lt;lt=nw;if(dt<200){fs=fs*.9+dt*.1;if(fs>28&&pr>1&&++slow>30){pr=Math.max(1,pr-.25);r.setPixelRatio(pr);size();slow=0}}
   t/=1000;
   const k=coarse?1:0;tz+=((k*mx*.55)-tz)*.1;
   G.rotation.y+=(( -.55+mx*(k?1.8:.9)+Math.sin(t*.4)*.25)-G.rotation.y)*(k?.1:.06);G.rotation.x+=((my*(k?.6:.4))-G.rotation.x)*(k?.1:.06);G.rotation.z=-.38+tz+Math.sin(t*.5)*.03;
