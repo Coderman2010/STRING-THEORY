@@ -152,7 +152,8 @@ header{background:linear-gradient(var(--bg),transparent)}
 #loader.out{opacity:0;visibility:hidden}@keyframes lh{to{opacity:0;visibility:hidden}}
 #enter{font:500 14px var(--h);letter-spacing:.12em;text-transform:uppercase;background:var(--ac);color:#0A0A0A;border:0;border-radius:999px;padding:16px 34px;cursor:pointer}#loader svg{width:120px;height:auto}.pg-k{transform-box:fill-box;transform-origin:center;animation:turn .9s ease-in-out infinite alternate}@keyframes turn{to{transform:rotate(180deg)}}
 .dts i{font-style:normal;animation:bl 1.2s infinite}.dts i:nth-child(2){animation-delay:.2s}.dts i:nth-child(3){animation-delay:.4s}@keyframes bl{0%,100%{opacity:.15}50%{opacity:1}}
-.arrow{position:absolute!important;left:calc(50% - 28px);bottom:22px;width:56px;height:56px;border:2px solid var(--tx);display:grid;place-items:center;color:var(--ac);pointer-events:none;animation:bob 1.6s ease-in-out infinite}.arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:square}@keyframes bob{50%{transform:translateY(8px)}}
+.arrow{position:absolute!important;left:0;right:0;bottom:14px;display:flex;flex-direction:column;align-items:center;gap:4px;font:700 13px 'JetBrains Mono',monospace;letter-spacing:.2em;text-transform:uppercase;color:var(--ac);pointer-events:none;animation:bob 1.6s ease-in-out infinite}
+p.hint,#cards p.lime{color:var(--ac)}.arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:square}@keyframes bob{50%{transform:translateY(8px)}}
 .about h2.sh{font:400 clamp(30px,5vw,62px)/1.04 'Archivo Black','Space Grotesk',sans-serif;text-transform:uppercase;letter-spacing:0;margin:16px 0 26px}.ab{max-width:600px}
 .pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}.pills span{border:1.5px solid var(--tx);padding:9px 16px;border-radius:999px;font:700 12px var(--h);letter-spacing:.06em;text-transform:uppercase}
 #mm{display:none}
@@ -189,7 +190,7 @@ body.has-bar .arrow{display:none}
 <main id="main">
 <section class="view on" id="home" aria-label="Home">
  <div class="hero">
-  <canvas id="gl" aria-hidden="true"></canvas><p class="mono hint" id="hint" aria-hidden="true">♪ Tap the guitar</p><div id="note" aria-live="polite"></div><button type="button" class="kb" id="kb">Play a guitar note (C major scale)</button><div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15M5 12l7 7 7-7"/></svg></div>
+  <canvas id="gl" aria-hidden="true"></canvas><p class="mono hint" id="hint" aria-hidden="true">♪ Tap the guitar</p><div id="note" aria-live="polite"></div><button type="button" class="kb" id="kb">Play a guitar note (C major scale)</button><div class="arrow" aria-hidden="true">Scroll down<svg viewBox="0 0 24 24"><path d="M3 8l9 9 9-9"/></svg></div>
   <p class="mono">Ethan Rodrigues / Guitar Archive</p>
   <h1>String<span>Theory</span></h1>
   <div class="row">
@@ -197,7 +198,7 @@ body.has-bar .arrow{display:none}
    
   </div>
  </div>
- <div class="cards" id="cards"><p class="mono">Selected recordings</p><h2>On the table</h2><p class="mono" style="margin-top:14px">← Drag or scroll · newest on the left</p><div class="stack" id="stack" tabindex="0" role="region" aria-label="Recordings, scroll horizontally"></div></div>
+ <div class="cards" id="cards"><p class="mono">Selected recordings</p><h2>On the table</h2><p class="mono lime" style="margin-top:14px">← Drag or scroll · newest on the left</p><div class="stack" id="stack" tabindex="0" role="region" aria-label="Recordings, scroll horizontally"></div></div>
  <div class="wrap" id="archive" style="border-top:1px solid var(--bd);padding-top:120px;padding-bottom:120px;min-height:100svh">
  <div class="head"><h2>Archive</h2><p class="mono" id="count"></p></div>
  <div class="tools"><label class="mono" for="q" style="position:absolute;left:-999px">Search</label><input id="q" type="search" placeholder="SEARCH TITLE OR ARTIST" autocomplete="off"><div id="chips" role="group" aria-label="Filter by arrangement"></div></div>
@@ -232,7 +233,7 @@ body.has-bar .arrow{display:none}
 <div id="mini" role="region" aria-label="Player" hidden>
  <div class="ml"><div class="mcov" id="mcov"></div><div class="mi"><a class="ti" id="mt" href="#/archive">—</a><p class="mono" id="ma"></p></div></div>
  <div class="mc"><div class="ctl" id="mctl"></div><canvas class="wave mini" aria-hidden="true"></canvas><div class="pg"><span class="mono" id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek"><span class="mono" id="dur">0:00</span></div></div>
- <div class="mr"><button class="ib" id="mute" aria-label="Mute"></button><input id="vol" type="range" min="0" max="1" step=".01" value=".8" aria-label="Volume"></div>
+ <div class="mr"><button class="ib" id="mute" aria-label="Mute"></button><input id="vol" type="range" min="0" max="1" step=".01" value="1" aria-label="Volume"></div>
 </div>
 
 <div id="mm" hidden role="region" aria-label="Now playing"><div class="mcov" id="mmcov"></div><div class="mmi"><b id="mmt">—</b><span id="mma"></span></div><canvas class="wave mini" aria-hidden="true"></canvas>

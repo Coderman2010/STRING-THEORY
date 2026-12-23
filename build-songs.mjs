@@ -12,7 +12,7 @@ const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, 
 // Sound clean-up on COPIES in /mastered. Runs on every build, so new songs get it automatically.
 // The originals in /music are only read. If anything fails, the site plays the original.
 const SOUND = {
-  loudness: -18,  // target in LUFS
+  loudness: -14,  // target in LUFS (Spotify's level; -14 is louder than -18)
   lowCut: 60,     // Hz. Removes rumble and stays below the low E string (82 Hz) and drop D (73 Hz)
   denoise: 6,     // dB of hiss reduction. 0 = off
   reverb: 0.045,  // room level. 0 = off
@@ -21,7 +21,7 @@ const FFMPEG = await import('ffmpeg-static').then(m => m.default).catch(() => 'f
 const ff = args => { const r = spawnSync(FFMPEG, ['-hide_banner', '-nostats', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0 ? r.stderr : null; };
 function measure(src, graph) {
   const log = ff(['-i', src, '-filter_complex', `[0:a]${graph},ebur128=peak=true`, '-f', 'null', '-']);
-  const sum = (log || '').split('Summary:')[1] || '';
+  const sum = (log || '').split('Summary:').slice(1).pop() || ''; // the last summary is the real one; an empty one comes first
   return [Number(sum.match(/I:\s+(\S+) LUFS/)?.[1]), Number(sum.match(/Peak:\s+(\S+) dBFS/)?.[1])];
 }
 function master(f) {
@@ -38,8 +38,8 @@ function master(f) {
   if (SOUND.reverb) graph += `[dry];anoisesrc=r=48000:d=0.7:seed=1:a=0.5,afade=t=out:d=0.7:curve=exp[rl];anoisesrc=r=48000:d=0.7:seed=2:a=0.5,afade=t=out:d=0.7:curve=exp[rr];[rl][rr]join=inputs=2:channel_layout=stereo,adelay=18|18,lowpass=f=6000[ir];[dry]asplit[d1][d2];[d2][ir]afir=dry=10:wet=10,volume=${SOUND.reverb}[wet];[d1][wet]amix=inputs=2:duration=first:normalize=0`;
   const [i, peak] = measure(src, graph);
   if (!Number.isFinite(i) || i < -60) return null;
-  // never make the limiter shave more than 6 dB, so very peaky takes stay a bit quieter instead of squashed
-  const gain = Math.min(SOUND.loudness - i, -1.5 - (Number.isFinite(peak) ? peak : 0) + 6);
+  // never make the limiter shave more than 10 dB, so very peaky takes stay a bit quieter instead of squashed
+  const gain = Math.min(SOUND.loudness - i, -1.5 - (Number.isFinite(peak) ? peak : 0) + 10);
   mkdirSync('mastered', { recursive: true });
   const out = `mastered/${f}.mp3`; // limit at 4x sample rate so peaks between samples are caught too
   return ff(['-y', '-i', src, '-filter_complex', `[0:a]${graph},volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.82:level=false:attack=5:release=100,aresample=48000`, '-b:a', '320k', out]) === null ? null : out;
@@ -92,4 +92,5 @@ if (WANT_PHOTOS) {
 }
 const photos = existsSync('about') ? readdirSync('about').filter(f => /\.(jpe?g|png|webp)$/i.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(f => 'about/' + enc(f)) : [];
 writeFileSync('songs.js', 'window.SONGS_DATA=' + JSON.stringify(songs, null, 1).replace(/</g, '\\u003c') + ';\n' + (photos.length ? 'window.ABOUT_PHOTOS=' + JSON.stringify(photos) + ';\n' : ''));
+console.log(`sound: ${songs.filter(s => s.audio.startsWith('mastered/')).length} of ${songs.length} song(s) processed`);
 console.log(`songs.js written: ${songs.length} song(s)`);
