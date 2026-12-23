@@ -106,15 +106,18 @@ window.addEventListener('hashchange',route);
 
 /* ---------- sound graph: real analyser data -> thin rounded white bars ---------- */
 const waves=[...document.querySelectorAll('canvas.wave')];
-var wd=0,waveOn=0;function wakeWaves(){wd=40;if(!waveOn){waveOn=1;requestAnimationFrame(drawWaves)}}addEventListener('resize',wakeWaves);document.addEventListener('visibilitychange',wakeWaves);
+var wd=0,waveOn=0,silent=0;function wakeWaves(){wd=40;if(!waveOn){waveOn=1;requestAnimationFrame(drawWaves)}}addEventListener('resize',wakeWaves);document.addEventListener('visibilitychange',wakeWaves);
 function drawWaves(){
- const live=an&&!au.paused;
- if(live){an.getByteFrequencyData(fd);let s=0;for(let i=0;i<fd.length;i++)s+=fd[i];level+=((s/fd.length/255)-level)*.15}else level*=.95;
+ const live=!au.paused;let s=0;
+ if(live&&an){an.getByteFrequencyData(fd);for(let i=0;i<fd.length;i++)s+=fd[i];level+=((s/fd.length/255)-level)*.15}else level*=.95;
+ // some phones give the page no sound data: after about half a second of nothing, move the bars anyway
+ silent=live&&!s?silent+1:0;const fake=silent>30,t=performance.now()/1000;
  for(const c of waves){if(!c.offsetParent)continue;const d=devicePixelRatio||1,w=c.clientWidth*d,h=c.clientHeight*d;if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   const g=c.getContext('2d'),sm=c.classList.contains('mini'),gap=(sm?6:10)*d,lw=(sm?2.5:4)*d,n=Math.max(4,Math.floor((w-lw)/gap)+1),H=c._h=c._h||[];
   g.clearRect(0,0,w,h);g.lineCap='round';g.lineWidth=lw;g.strokeStyle='#F5F5F0';g.beginPath();
   for(let i=0;i<n;i++){let v;
-   if(live)v=Math.pow(fd[Math.floor(((i*37)%n)/n*fd.length*.7)]/255,1.2);   /* scattered bins so bars look irregular, like the reference */
+   if(fake)v=.2+.6*Math.abs(Math.sin(t*5+i*1.7)*Math.sin(t*2.3+i*.6));
+   else if(live&&an)v=Math.pow(fd[Math.floor(((i*37)%n)/n*fd.length*.7)]/255,1.2);   /* scattered bins so bars look irregular, like the reference */
    else v=.1+.22*Math.abs(Math.sin(i*1.7)*Math.cos(i*.6));
    H[i]=(H[i]||0)+(v-(H[i]||0))*.35;const x=lw/2+i*gap,bh=Math.max(lw,H[i]*(h-lw));g.moveTo(x,h/2-bh/2);g.lineTo(x,h/2+bh/2)}
   g.stroke()}
